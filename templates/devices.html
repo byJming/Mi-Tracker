@@ -1,0 +1,522 @@
+{% extends "base.html" %}
+
+{% block title %}设备管理{% endblock %}
+{% block page_title %}设备管理{% endblock %}
+
+{% block topbar_actions %}
+<button class="btn btn-sm btn-primary-custom" onclick="refreshLocations(this)">
+    <i class="bi bi-arrow-clockwise me-1"></i>刷新定位
+</button>
+{% endblock %}
+
+{% block head %}
+<style>
+    .devices-table-wrapper {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        overflow: hidden;
+    }
+
+    .devices-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .devices-table thead {
+        background: rgba(255, 255, 255, 0.03);
+    }
+
+    .devices-table th {
+        padding: 14px 20px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        text-align: left;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .devices-table td {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border-color);
+        font-size: 14px;
+        color: var(--text-primary);
+        vertical-align: middle;
+    }
+
+    .devices-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    .devices-table tr:hover td {
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .device-cell {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .device-img {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: rgba(59, 130, 246, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        overflow: hidden;
+    }
+
+    .device-img img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    .device-cell .name {
+        font-weight: 600;
+        font-size: 14px;
+    }
+
+    .device-cell .sub {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+
+    .track-toggle {
+        position: relative;
+        width: 48px;
+        height: 26px;
+        border-radius: 13px;
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.1);
+        border: none;
+        transition: background 0.2s;
+    }
+
+    .track-toggle.active {
+        background: #10b981;
+    }
+
+    .track-toggle::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.2s;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .track-toggle.active::after {
+        transform: translateX(22px);
+    }
+
+    .battery-bar {
+        width: 60px;
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+        display: inline-block;
+        margin-right: 6px;
+        vertical-align: middle;
+    }
+
+    .battery-bar-inner {
+        height: 100%;
+        border-radius: 3px;
+        transition: width 0.3s;
+    }
+
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .status-badge.online {
+        background: rgba(16, 185, 129, 0.1);
+        color: #34d399;
+    }
+
+    .status-badge.offline {
+        background: rgba(107, 114, 128, 0.1);
+        color: #9ca3af;
+    }
+
+    .btn-battery {
+        background: rgba(245, 158, 11, 0.08);
+        border: 1px solid rgba(245, 158, 11, 0.15);
+        color: #fbbf24;
+        padding: 4px 10px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 12px;
+        transition: all 0.15s;
+    }
+
+    .btn-battery:hover {
+        background: rgba(245, 158, 11, 0.15);
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--text-secondary);
+    }
+
+    .empty-state i {
+        font-size: 48px;
+        opacity: 0.3;
+    }
+
+    .refreshing {
+        animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    /* 电量弹窗 */
+    .battery-modal .modal-content {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 20px;
+    }
+
+    .battery-modal .modal-header {
+        border-bottom: 1px solid var(--border-color);
+        padding: 18px 24px;
+    }
+
+    .battery-modal .modal-header .modal-title {
+        color: var(--text-primary);
+        font-weight: 600;
+        font-size: 16px;
+    }
+
+    .battery-modal .modal-body {
+        padding: 24px;
+    }
+
+    .battery-chart-box {
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 14px;
+        padding: 16px;
+    }
+
+    .battery-empty {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--text-muted);
+    }
+
+    @media (max-width: 768px) {
+
+        .devices-table th:nth-child(4),
+        .devices-table td:nth-child(4),
+        .devices-table th:nth-child(5),
+        .devices-table td:nth-child(5),
+        .devices-table th:nth-child(6),
+        .devices-table td:nth-child(6) {
+            display: none;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if device_list %}
+<div class="devices-table-wrapper">
+    <table class="devices-table">
+        <thead>
+            <tr>
+                <th>设备</th>
+                <th>所属账号</th>
+                <th>状态</th>
+                <th>电量</th>
+                <th>最近定位</th>
+                <th>电量趋势</th>
+                <th>定位追踪</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in device_list %}
+            <tr>
+                <td>
+                    <div class="device-cell">
+                        <div class="device-img">
+                            {% if item.device.image_url %}
+                            <img src="{{ item.device.image_url }}" alt="">
+                            {% else %}
+                            <i class="bi bi-phone" style="font-size:22px;color:var(--accent-color)"></i>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <div class="name">{{ item.device.model_name or '未知设备' }}</div>
+                            <div class="sub">{{ item.device.device_name or '' }}</div>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    {% if item.account %}
+                    <span style="color:var(--text-secondary)">{{ item.account.nickname or item.account.user_id or '—'
+                        }}</span>
+                    {% else %}
+                    <span style="color:var(--text-muted)">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item.latest_location and item.latest_location.is_online %}
+                    <span class="status-badge online"><i class="bi bi-circle-fill" style="font-size:6px"></i> 在线</span>
+                    {% else %}
+                    <span class="status-badge offline"><i class="bi bi-circle-fill" style="font-size:6px"></i> 离线</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item.latest_location and item.latest_location.battery_level is not none %}
+                    {% set level = item.latest_location.battery_level %}
+                    {% set color = '#10b981' if level > 50 else '#f59e0b' if level > 20 else '#ef4444' %}
+                    <div class="battery-bar">
+                        <div class="battery-bar-inner" style="width:{{ level }}%;background:{{ color }}"></div>
+                    </div>
+                    <span style="font-size:13px">{{ level }}%</span>
+                    {% if item.latest_location.is_charging %}
+                    <i class="bi bi-lightning-charge-fill" style="color:#f59e0b;font-size:14px"></i>
+                    {% endif %}
+                    {% else %}
+                    <span style="color:var(--text-muted)">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item.latest_location and item.latest_location.client_update_time %}
+                    <span style="font-size:13px">{{ item.latest_location.client_update_time.strftime('%m-%d %H:%M')
+                        }}</span>
+                    {% else %}
+                    <span style="color:var(--text-muted)">暂无</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <button class="btn-battery"
+                        onclick="showBatteryTrend({{ item.device.id }}, '{{ item.device.model_name or '未知设备' }}')">
+                        <i class="bi bi-graph-up me-1"></i>趋势
+                    </button>
+                </td>
+                <td>
+                    <button class="track-toggle {{ 'active' if item.device.is_tracked else '' }}"
+                        onclick="toggleTrack(this, {{ item.device.id }})"
+                        title="{{ '关闭追踪' if item.device.is_tracked else '开启追踪' }}">
+                    </button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="empty-state">
+    <i class="bi bi-phone d-block mb-3"></i>
+    <h5>暂无设备</h5>
+    <p>请先在「账号管理」中登录小米账号，系统将自动获取设备列表</p>
+</div>
+{% endif %}
+
+<!-- 电量趋势弹窗 -->
+<div class="modal fade battery-modal" id="batteryModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-battery-half me-2" style="color:#f59e0b"></i><span
+                        id="batteryDeviceName">电量趋势</span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px">最近 24 小时电量变化趋势</p>
+                <div class="battery-chart-box">
+                    <canvas id="batteryCanvas" width="800" height="220"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function toggleTrack(btn, deviceId) {
+        fetch(`/devices/${deviceId}/toggle-track`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.code === 0) {
+                    btn.classList.toggle('active', data.is_tracked);
+                    showToast(data.message, 'success');
+                } else {
+                    showToast(data.message, 'error');
+                }
+            })
+            .catch(() => showToast('操作失败', 'error'));
+    }
+
+    function refreshLocations(btn) {
+        const icon = btn.querySelector('i');
+        icon.classList.add('refreshing');
+        btn.disabled = true;
+
+        fetch('/api/refresh-locations', { method: 'POST' })
+            .then(r => r.json())
+            .then(res => {
+                if (res.code === 0) {
+                    showToast('定位刷新成功', 'success');
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    showToast(res.message, 'error');
+                }
+            })
+            .catch(err => showToast('刷新失败', 'error'))
+            .finally(() => {
+                icon.classList.remove('refreshing');
+                btn.disabled = false;
+            });
+    }
+
+    function showBatteryTrend(deviceId, deviceName) {
+        document.getElementById('batteryDeviceName').textContent = deviceName + ' - 电量趋势';
+        const modal = new bootstrap.Modal(document.getElementById('batteryModal'));
+        modal.show();
+
+        fetch(`/api/device-battery/${deviceId}`)
+            .then(r => r.json())
+            .then(res => {
+                if (res.code !== 0 || !res.data.length) {
+                    const canvas = document.getElementById('batteryCanvas');
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                    ctx.font = '14px Inter';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('暂无电量数据', canvas.width / 2, canvas.height / 2);
+                    return;
+                }
+                drawBatteryChart(res.data);
+            });
+    }
+
+    function drawBatteryChart(data) {
+        const canvas = document.getElementById('batteryCanvas');
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+
+        // 高清画布
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = (rect.width - 32) * dpr;
+        canvas.height = 220 * dpr;
+        canvas.style.width = (rect.width - 32) + 'px';
+        canvas.style.height = '220px';
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width - 32;
+        const h = 220;
+        const pad = { top: 20, right: 20, bottom: 40, left: 50 };
+        const cw = w - pad.left - pad.right;
+        const ch = h - pad.top - pad.bottom;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // 网格线
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+            const y = pad.top + (ch / 4) * i;
+            ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(w - pad.right, y); ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.font = '11px Inter';
+            ctx.textAlign = 'right';
+            ctx.fillText((100 - i * 25) + '%', pad.left - 10, y + 4);
+        }
+
+        // 渐变填充
+        const gradient = ctx.createLinearGradient(0, pad.top, 0, pad.top + ch);
+        gradient.addColorStop(0, 'rgba(245,158,11,0.25)');
+        gradient.addColorStop(1, 'rgba(245,158,11,0)');
+
+        ctx.beginPath();
+        ctx.moveTo(pad.left, pad.top + ch);
+        data.forEach((d, i) => {
+            const x = pad.left + (cw / Math.max(data.length - 1, 1)) * i;
+            const y = pad.top + ch - (d.level / 100) * ch;
+            ctx.lineTo(x, y);
+        });
+        ctx.lineTo(pad.left + cw, pad.top + ch);
+        ctx.closePath();
+        ctx.fillStyle = gradient;
+        ctx.fill();
+
+        // 曲线
+        ctx.beginPath();
+        data.forEach((d, i) => {
+            const x = pad.left + (cw / Math.max(data.length - 1, 1)) * i;
+            const y = pad.top + ch - (d.level / 100) * ch;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // 数据点
+        data.forEach((d, i) => {
+            const x = pad.left + (cw / Math.max(data.length - 1, 1)) * i;
+            const y = pad.top + ch - (d.level / 100) * ch;
+
+            ctx.beginPath();
+            ctx.arc(x, y, 3, 0, Math.PI * 2);
+            ctx.fillStyle = d.charging ? '#10b981' : '#f59e0b';
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        });
+
+        // X 轴标签
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.font = '10px Inter';
+        ctx.textAlign = 'center';
+        const step = Math.max(1, Math.floor(data.length / 10));
+        data.forEach((d, i) => {
+            if (i % step === 0 || i === data.length - 1) {
+                const x = pad.left + (cw / Math.max(data.length - 1, 1)) * i;
+                ctx.fillText(d.time, x, h - 8);
+            }
+        });
+
+        // 图例
+        ctx.font = '11px Inter';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(w - 140, 10, 10, 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.fillText('电量', w - 126, 19);
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(w - 80, 10, 10, 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.fillText('充电中', w - 66, 19);
+    }
+</script>
+{% endblock %}

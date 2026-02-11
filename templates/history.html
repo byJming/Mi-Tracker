@@ -1,0 +1,506 @@
+{% extends "base.html" %}
+
+{% block title %}历史行程{% endblock %}
+{% block page_title %}历史行程{% endblock %}
+
+{% block head %}
+<style>
+    .filter-bar {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 14px;
+        padding: 16px 20px;
+        display: flex;
+        gap: 12px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+    }
+
+    .filter-bar .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .filter-bar label {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-weight: 500;
+    }
+
+    .filter-bar select,
+    .filter-bar input[type="date"] {
+        background: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        color: var(--text-primary);
+        padding: 8px 12px;
+        font-size: 14px;
+    }
+
+    .filter-bar select:focus,
+    .filter-bar input[type="date"]:focus {
+        outline: none;
+        border-color: var(--accent-color);
+    }
+
+    .content-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+    }
+
+    @media (max-width: 1200px) {
+        .content-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .map-panel,
+    .list-panel {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        overflow: hidden;
+    }
+
+    .panel-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border-color);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .panel-header h3 {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .panel-header .btn {
+        font-size: 13px;
+    }
+
+    .map-container {
+        width: 100%;
+        height: 450px;
+    }
+
+    .record-list {
+        max-height: 450px;
+        overflow-y: auto;
+    }
+
+    .record-item {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border-color);
+        cursor: pointer;
+        transition: background 0.15s;
+    }
+
+    .record-item:hover {
+        background: rgba(255, 255, 255, 0.03);
+    }
+
+    .record-item:last-child {
+        border-bottom: none;
+    }
+
+    .record-item .address {
+        font-size: 14px;
+        color: var(--text-primary);
+        font-weight: 500;
+    }
+
+    .record-item .meta {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 4px;
+        display: flex;
+        gap: 12px;
+    }
+
+    .pagination-bar {
+        padding: 12px 20px;
+        border-top: 1px solid var(--border-color);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 13px;
+        color: var(--text-muted);
+    }
+
+    .pagination-bar .page-btns {
+        display: flex;
+        gap: 6px;
+    }
+
+    .pagination-bar button {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border-color);
+        color: var(--text-secondary);
+        padding: 6px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 13px;
+        transition: all 0.15s;
+    }
+
+    .pagination-bar button:hover {
+        background: var(--accent-color);
+        color: #fff;
+        border-color: var(--accent-color);
+    }
+
+    .pagination-bar button:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+    }
+
+    /* 电量趋势图区域 */
+    .battery-chart-container {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        margin-top: 20px;
+        overflow: hidden;
+    }
+
+    .battery-chart-container .panel-header {
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .battery-chart {
+        width: 100%;
+        height: 250px;
+        padding: 16px;
+    }
+
+    .empty-placeholder {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--text-muted);
+    }
+
+    .empty-placeholder i {
+        font-size: 40px;
+        opacity: 0.3;
+        margin-bottom: 10px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 筛选栏 -->
+<div class="filter-bar">
+    <div class="form-group">
+        <label>选择设备</label>
+        <select id="deviceSelect">
+            <option value="">-- 请选择 --</option>
+            {% for d in devices %}
+            <option value="{{ d.id }}">{{ d.model_name or '未知设备' }}{% if d.device_name %} ({{ d.device_name }}){% endif
+                %}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>开始日期</label>
+        <input type="date" id="startDate">
+    </div>
+    <div class="form-group">
+        <label>结束日期</label>
+        <input type="date" id="endDate">
+    </div>
+    <button class="btn btn-primary-custom" onclick="loadData(1)" style="height:38px;">
+        <i class="bi bi-search me-1"></i>查询
+    </button>
+</div>
+
+<!-- 主内容 -->
+<div class="content-grid">
+    <!-- 轨迹地图 -->
+    <div class="map-panel">
+        <div class="panel-header">
+            <h3><i class="bi bi-map me-2"></i>轨迹地图</h3>
+        </div>
+        <div class="map-container" id="trackMap">
+            <div class="empty-placeholder">
+                <i class="bi bi-geo-alt d-block"></i>
+                <p>选择设备和日期后查看轨迹</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 位置列表 -->
+    <div class="list-panel">
+        <div class="panel-header">
+            <h3><i class="bi bi-list-ul me-2"></i>位置记录</h3>
+            <button class="btn btn-outline-custom btn-sm" onclick="exportCSV()" id="btnExport" style="display:none">
+                <i class="bi bi-download me-1"></i>导出 CSV
+            </button>
+        </div>
+        <div class="record-list" id="recordList">
+            <div class="empty-placeholder">
+                <i class="bi bi-clock-history d-block"></i>
+                <p>暂无数据</p>
+            </div>
+        </div>
+        <div class="pagination-bar" id="paginationBar" style="display:none">
+            <span id="pageInfo"></span>
+            <div class="page-btns">
+                <button onclick="loadData(currentPage-1)" id="btnPrev">上一页</button>
+                <button onclick="loadData(currentPage+1)" id="btnNext">下一页</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 电量趋势 -->
+<div class="battery-chart-container" id="batterySection" style="display:none">
+    <div class="panel-header">
+        <h3><i class="bi bi-battery-half me-2"></i>电量趋势</h3>
+    </div>
+    <canvas id="batteryChart" class="battery-chart"></canvas>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if amap_js_key %}
+<script>
+    window._AMapSecurityConfig = { securityJsCode: '{{ amap_js_secret }}' };
+</script>
+<script src="https://webapi.amap.com/maps?v=2.0&key={{ amap_js_key }}"></script>
+{% endif %}
+<script>
+    let currentPage = 1;
+    let totalPages = 1;
+    let trackMap = null;
+    let mapReady = {{ 'true' if amap_js_key else 'false' }};
+
+    function getFilters() {
+        return {
+            device_id: document.getElementById('deviceSelect').value,
+            start_date: document.getElementById('startDate').value,
+            end_date: document.getElementById('endDate').value,
+        };
+    }
+
+    function loadData(page) {
+        const f = getFilters();
+        if (!f.device_id) { showToast('请先选择设备', 'warning'); return; }
+
+        currentPage = page;
+        loadRecords(f, page);
+        loadTrackPoints(f);
+        loadBatteryTrend(f);
+    }
+
+    function loadRecords(filters, page) {
+        const params = new URLSearchParams({ ...filters, page });
+        fetch('/api/history?' + params).then(r => r.json()).then(res => {
+            if (res.code !== 0) return;
+
+            const list = document.getElementById('recordList');
+            const bar = document.getElementById('paginationBar');
+
+            if (!res.data.length) {
+                list.innerHTML = '<div class="empty-placeholder"><i class="bi bi-inbox d-block"></i><p>该时间范围内暂无记录</p></div>';
+                bar.style.display = 'none';
+                document.getElementById('btnExport').style.display = 'none';
+                return;
+            }
+
+            document.getElementById('btnExport').style.display = '';
+            list.innerHTML = res.data.map(r => `
+            <div class="record-item" onclick="panToPoint(${r.latitude}, ${r.longitude})">
+                <div class="address"><i class="bi bi-geo-alt me-1" style="color:var(--accent-color)"></i>${r.address || '未知位置'}</div>
+                <div class="meta">
+                    <span><i class="bi bi-clock"></i> ${r.client_update_time}</span>
+                    ${r.battery_level !== null ? `<span><i class="bi bi-battery-half"></i> ${r.battery_level}%</span>` : ''}
+                    ${r.is_online ? '<span style="color:#34d399">在线</span>' : '<span style="color:#9ca3af">离线</span>'}
+                </div>
+            </div>
+        `).join('');
+
+            totalPages = res.pages;
+            document.getElementById('pageInfo').textContent = `第 ${res.page}/${res.pages} 页，共 ${res.total} 条`;
+            document.getElementById('btnPrev').disabled = page <= 1;
+            document.getElementById('btnNext').disabled = page >= res.pages;
+            bar.style.display = 'flex';
+        });
+    }
+
+    function loadTrackPoints(filters) {
+        if (!mapReady) return;
+
+        const params = new URLSearchParams(filters);
+        fetch('/api/track-points?' + params).then(r => r.json()).then(res => {
+            if (res.code !== 0 || !res.data.length) return;
+
+            const container = document.getElementById('trackMap');
+            container.innerHTML = '';
+
+            if (!trackMap) {
+                trackMap = new AMap.Map(container, { zoom: 13, viewMode: '2D', mapStyle: 'amap://styles/dark' });
+            } else {
+                trackMap.clearMap();
+            }
+
+            const path = res.data.map(p => new AMap.LngLat(p.lng, p.lat));
+
+            // 轨迹折线
+            new AMap.Polyline({
+                path: path, strokeColor: '#3b82f6', strokeWeight: 4,
+                strokeOpacity: 0.8, lineJoin: 'round', lineCap: 'round',
+                map: trackMap,
+            });
+
+            // 起点（绿色）
+            const startPoint = res.data[0];
+            new AMap.Marker({
+                position: new AMap.LngLat(startPoint.lng, startPoint.lat),
+                content: '<div style="background:#10b981;width:14px;height:14px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>',
+                offset: new AMap.Pixel(-7, -7),
+                map: trackMap,
+                title: '起点: ' + startPoint.time,
+            });
+
+            // 终点（红色）
+            const endPoint = res.data[res.data.length - 1];
+            new AMap.Marker({
+                position: new AMap.LngLat(endPoint.lng, endPoint.lat),
+                content: '<div style="background:#ef4444;width:14px;height:14px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>',
+                offset: new AMap.Pixel(-7, -7),
+                map: trackMap,
+                title: '终点: ' + endPoint.time,
+            });
+
+            // 中间节点（可点击查看详情）
+            res.data.forEach((p, i) => {
+                if (i === 0 || i === res.data.length - 1) return;
+                if (i % Math.max(1, Math.floor(res.data.length / 30)) !== 0) return; // 采样显示
+
+                const marker = new AMap.Marker({
+                    position: new AMap.LngLat(p.lng, p.lat),
+                    content: '<div style="background:rgba(59,130,246,0.8);width:8px;height:8px;border-radius:50%;border:2px solid rgba(255,255,255,0.7)"></div>',
+                    offset: new AMap.Pixel(-4, -4),
+                    map: trackMap,
+                });
+
+                const info = new AMap.InfoWindow({
+                    content: `<div style="padding:6px;font-size:13px;min-width:150px">
+                    <strong>🕐 ${p.time}</strong><br>
+                    📍 ${p.address || ''}${p.battery !== null ? `<br>🔋 ${p.battery}%` : ''}
+                </div>`,
+                    offset: new AMap.Pixel(0, -8),
+                });
+                marker.on('click', () => info.open(trackMap, marker.getPosition()));
+            });
+
+            trackMap.setFitView(null, false, [40, 40, 40, 40]);
+        });
+    }
+
+    function loadBatteryTrend(filters) {
+        const params = new URLSearchParams(filters);
+        fetch('/api/battery-trend?' + params).then(r => r.json()).then(res => {
+            if (res.code !== 0 || !res.data.length) {
+                document.getElementById('batterySection').style.display = 'none';
+                return;
+            }
+
+            document.getElementById('batterySection').style.display = '';
+            drawBatteryChart(res.data);
+        });
+    }
+
+    function drawBatteryChart(data) {
+        const canvas = document.getElementById('batteryChart');
+        const ctx = canvas.getContext('2d');
+
+        // 调整画布大小
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width - 32;
+        canvas.height = 220;
+
+        const padding = { top: 20, right: 20, bottom: 40, left: 45 };
+        const w = canvas.width - padding.left - padding.right;
+        const h = canvas.height - padding.top - padding.bottom;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 绘制网格
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+            const y = padding.top + (h / 4) * i;
+            ctx.beginPath(); ctx.moveTo(padding.left, y); ctx.lineTo(canvas.width - padding.right, y); ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.font = '11px Inter';
+            ctx.textAlign = 'right';
+            ctx.fillText((100 - i * 25) + '%', padding.left - 8, y + 4);
+        }
+
+        // 绘制电量曲线
+        const gradient = ctx.createLinearGradient(0, padding.top, 0, padding.top + h);
+        gradient.addColorStop(0, 'rgba(59,130,246,0.3)');
+        gradient.addColorStop(1, 'rgba(59,130,246,0)');
+
+        ctx.beginPath();
+        ctx.moveTo(padding.left, padding.top + h);
+
+        data.forEach((d, i) => {
+            const x = padding.left + (w / (data.length - 1 || 1)) * i;
+            const y = padding.top + h - (d.level / 100) * h;
+            if (i === 0) ctx.lineTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+
+        ctx.lineTo(padding.left + w, padding.top + h);
+        ctx.closePath();
+        ctx.fillStyle = gradient;
+        ctx.fill();
+
+        // 线条
+        ctx.beginPath();
+        data.forEach((d, i) => {
+            const x = padding.left + (w / (data.length - 1 || 1)) * i;
+            const y = padding.top + h - (d.level / 100) * h;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // X 轴标签（采样显示）
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.font = '10px Inter';
+        ctx.textAlign = 'center';
+        const step = Math.max(1, Math.floor(data.length / 8));
+        data.forEach((d, i) => {
+            if (i % step === 0 || i === data.length - 1) {
+                const x = padding.left + (w / (data.length - 1 || 1)) * i;
+                ctx.fillText(d.time, x, canvas.height - 8);
+            }
+        });
+    }
+
+    function panToPoint(lat, lng) {
+        if (trackMap) {
+            trackMap.setCenter(new AMap.LngLat(lng, lat));
+            trackMap.setZoom(16);
+        }
+    }
+
+    function exportCSV() {
+        const f = getFilters();
+        if (!f.device_id) return;
+        const params = new URLSearchParams(f);
+        window.open('/api/export-csv?' + params, '_blank');
+    }
+</script>
+{% endblock %}

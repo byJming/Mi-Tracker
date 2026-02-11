@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+.venv/
+
+# Project specific
+qrcode.png
+device_data.json
+mitrack.db
+*.log
+xiaomi_api_doc.md
+requirements_doc.md
+
+# IDE
+.vscode/
+.idea/

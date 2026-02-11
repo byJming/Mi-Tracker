@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+
+{% block title %}系统设置{% endblock %}
+{% block page_title %}系统设置{% endblock %}
+
+{% block head %}
+<style>
+    .settings-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(450px, 1fr));
+        gap: 20px;
+    }
+
+    @media (max-width: 768px) {
+        .settings-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .settings-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        overflow: hidden;
+    }
+
+    .settings-card-header {
+        padding: 18px 24px;
+        border-bottom: 1px solid var(--border-color);
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .settings-card-header i {
+        font-size: 18px;
+        color: var(--accent-color);
+    }
+
+    .settings-card-body {
+        padding: 20px 24px;
+    }
+
+    .setting-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .setting-item:last-child {
+        border-bottom: none;
+    }
+
+    .setting-label {
+        flex: 1;
+    }
+
+    .setting-label .name {
+        font-size: 14px;
+        color: var(--text-primary);
+        font-weight: 500;
+    }
+
+    .setting-label .desc {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+
+    .setting-input input,
+    .setting-input select {
+        background: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        color: var(--text-primary);
+        padding: 8px 14px;
+        font-size: 14px;
+        width: 140px;
+        text-align: center;
+    }
+
+    .setting-input input:focus,
+    .setting-input select:focus {
+        outline: none;
+        border-color: var(--accent-color);
+    }
+
+    .account-status-list {}
+
+    .account-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .account-row:last-child {
+        border-bottom: none;
+    }
+
+    .account-row .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: rgba(59, 130, 246, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+
+    .account-row .avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .account-row .info {
+        flex: 1;
+    }
+
+    .account-row .info .name {
+        font-size: 14px;
+        color: var(--text-primary);
+        font-weight: 500;
+    }
+
+    .account-row .info .uid {
+        font-size: 12px;
+        color: var(--text-muted);
+    }
+
+    .status-pill {
+        padding: 3px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .status-pill.normal {
+        background: rgba(16, 185, 129, 0.1);
+        color: #34d399;
+    }
+
+    .status-pill.token_expired {
+        background: rgba(239, 68, 68, 0.1);
+        color: #f87171;
+    }
+
+    .status-pill.logging_in {
+        background: rgba(245, 158, 11, 0.1);
+        color: #fbbf24;
+    }
+
+    .scheduler-info {
+        font-size: 13px;
+        color: var(--text-secondary);
+    }
+
+    .scheduler-info .job-item {
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border-color);
+        display: flex;
+        justify-content: space-between;
+    }
+
+    .scheduler-info .job-item:last-child {
+        border-bottom: none;
+    }
+
+    .scheduler-info .job-name {
+        font-weight: 500;
+        color: var(--text-primary);
+    }
+
+    .scheduler-info .job-next {
+        color: var(--text-muted);
+        font-size: 12px;
+    }
+
+    .btn-save {
+        margin-top: 20px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="settings-grid">
+    <!-- 基础配置 -->
+    <div class="settings-card">
+        <div class="settings-card-header">
+            <i class="bi bi-sliders"></i>基础配置
+        </div>
+        <div class="settings-card-body">
+            <div class="setting-item">
+                <div class="setting-label">
+                    <div class="name">定位更新频率</div>
+                    <div class="desc">自动轮询定位的间隔时间（1~60 分钟）</div>
+                </div>
+                <div class="setting-input">
+                    <input type="number" id="poll_interval_minutes" value="{{ settings.poll_interval_minutes }}" min="1"
+                        max="60">
+                </div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">
+                    <div class="name">历史数据保留</div>
+                    <div class="desc">0 表示永久保留</div>
+                </div>
+                <div class="setting-input">
+                    <input type="number" id="data_retention_days" value="{{ settings.data_retention_days }}" min="0">
+                </div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">
+                    <div class="name">登录重试次数</div>
+                    <div class="desc">Token 校验失败时的最大重试次数</div>
+                </div>
+                <div class="setting-input">
+                    <input type="number" id="max_login_retries" value="{{ settings.max_login_retries }}" min="1"
+                        max="10">
+                </div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">
+                    <div class="name">高德地图 Key</div>
+                    <div class="desc">JS API Key（优先使用 .env 配置）</div>
+                </div>
+                <div class="setting-input">
+                    <input type="text" id="amap_js_key" value="{{ settings.amap_js_key }}" placeholder="在 .env 中配置"
+                        style="width:200px;text-align:left">
+                </div>
+            </div>
+
+            <button class="btn btn-primary-custom btn-save" onclick="saveSettings()">
+                <i class="bi bi-check-lg me-1"></i>保存配置
+            </button>
+        </div>
+    </div>
+
+    <!-- 账号状态 -->
+    <div class="settings-card">
+        <div class="settings-card-header">
+            <i class="bi bi-person-badge"></i>账号状态一览
+        </div>
+        <div class="settings-card-body">
+            <div class="account-status-list">
+                {% if accounts %}
+                {% for account in accounts %}
+                <div class="account-row">
+                    <div class="avatar">
+                        {% if account.avatar_url %}
+                        <img src="{{ account.avatar_url }}" alt="">
+                        {% else %}
+                        <i class="bi bi-person-fill" style="color:var(--accent-color)"></i>
+                        {% endif %}
+                    </div>
+                    <div class="info">
+                        <div class="name">{{ account.nickname or '未登录' }}</div>
+                        <div class="uid">{{ account.user_id or '—' }}</div>
+                    </div>
+                    <span class="status-pill {{ account.status }}">
+                        {% if account.status == 'normal' %}正常
+                        {% elif account.status == 'logging_in' %}登录中
+                        {% else %}已失效{% endif %}
+                    </span>
+                    {% if account.status == 'token_expired' %}
+                    <a href="{{ url_for('accounts.index') }}" class="btn btn-sm btn-warning-custom"
+                        style="font-size:12px">
+                        重新登录
+                    </a>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% else %}
+                <p style="color:var(--text-muted);text-align:center;padding:20px 0">暂无账号</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 调度器状态 -->
+    <div class="settings-card">
+        <div class="settings-card-header">
+            <i class="bi bi-clock-history"></i>定时任务状态
+        </div>
+        <div class="settings-card-body">
+            <div style="margin-bottom:12px">
+                <span style="font-size:13px;color:var(--text-muted)">调度器：</span>
+                {% if scheduler_status.running %}
+                <span class="status-pill normal">运行中</span>
+                {% else %}
+                <span class="status-pill token_expired">已停止</span>
+                {% endif %}
+            </div>
+            <div class="scheduler-info">
+                {% for job in scheduler_status.jobs %}
+                <div class="job-item">
+                    <div>
+                        <div class="job-name">{{ job.name }}</div>
+                        <div class="job-next">触发规则: {{ job.trigger }}</div>
+                    </div>
+                    <div style="text-align:right">
+                        <div style="font-size:12px;color:var(--text-muted)">下次执行</div>
+                        <div style="font-size:13px;color:var(--text-primary)">{{ job.next_run }}</div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function saveSettings() {
+        const data = {
+            poll_interval_minutes: document.getElementById('poll_interval_minutes').value,
+            data_retention_days: document.getElementById('data_retention_days').value,
+            max_login_retries: document.getElementById('max_login_retries').value,
+            amap_js_key: document.getElementById('amap_js_key').value,
+        };
+
+        fetch('/settings/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+        })
+            .then(r => r.json())
+            .then(res => {
+                if (res.code === 0) {
+                    showToast(res.message, 'success');
+                } else {
+                    showToast(res.message, 'error');
+                }
+            })
+            .catch(err => showToast('保存失败: ' + err.message, 'error'));
+    }
+</script>
+{% endblock %}

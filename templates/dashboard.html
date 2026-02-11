@@ -1,0 +1,496 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘{% endblock %}
+{% block page_title %}仪表盘{% endblock %}
+
+{% block topbar_actions %}
+<button class="btn btn-sm btn-primary-custom" onclick="refreshLocations(this)" id="btnRefreshAll">
+    <i class="bi bi-arrow-clockwise me-1"></i>刷新定位
+</button>
+{% endblock %}
+
+{% block head %}
+<style>
+    .map-container {
+        width: 100%;
+        height: 500px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--border-color);
+        position: relative;
+    }
+
+    /* 高德 InfoWindow 深色主题覆写 */
+    .amap-info-content {
+        background: rgba(15, 23, 42, 0.95) !important;
+        backdrop-filter: blur(16px) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5) !important;
+        padding: 0 !important;
+    }
+
+    .amap-info-sharp {
+        display: none !important;
+    }
+
+    .amap-info-close {
+        color: #94a3b8 !important;
+        font-size: 16px !important;
+        right: 12px !important;
+        top: 12px !important;
+    }
+
+    .info-card {
+        padding: 16px 18px;
+        color: #f1f5f9;
+        font-size: 13px;
+        line-height: 1.7;
+        min-width: 220px;
+        max-width: 280px;
+    }
+
+    .info-card .info-title {
+        font-size: 15px;
+        font-weight: 600;
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .info-card .info-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #94a3b8;
+        margin: 3px 0;
+    }
+
+    .info-card .info-row i {
+        font-size: 14px;
+        width: 18px;
+        text-align: center;
+    }
+
+    .device-cards-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 20px;
+        margin-bottom: 12px;
+    }
+
+    .device-cards-header h3 {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .device-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 16px;
+    }
+
+    .device-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        transition: all 0.2s;
+        cursor: pointer;
+    }
+
+    .device-card:hover {
+        border-color: var(--accent-color);
+        transform: translateY(-2px);
+    }
+
+    .device-card.active {
+        border-color: var(--accent-color);
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+    }
+
+    .device-avatar {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: rgba(59, 130, 246, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        overflow: hidden;
+    }
+
+    .device-avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    .device-info {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .device-info .name {
+        font-weight: 600;
+        color: var(--text-primary);
+        font-size: 15px;
+    }
+
+    .device-info .address {
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin-top: 4px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .device-info .meta {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 6px;
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 4px;
+    }
+
+    .status-dot.online {
+        background: #10b981;
+        box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+    }
+
+    .status-dot.offline {
+        background: #6b7280;
+    }
+
+    .battery-icon {
+        color: #f59e0b;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--text-secondary);
+    }
+
+    .empty-state i {
+        font-size: 48px;
+        margin-bottom: 16px;
+        opacity: 0.3;
+    }
+
+    .stat-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+
+    .stat-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 14px;
+        padding: 20px;
+    }
+
+    .stat-card .stat-label {
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+    }
+
+    .stat-card .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
+
+    .stat-card .stat-icon {
+        float: right;
+        font-size: 24px;
+        opacity: 0.3;
+    }
+
+    .refreshing {
+        animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 统计卡片 -->
+<div class="stat-cards">
+    <div class="stat-card">
+        <i class="bi bi-phone stat-icon"></i>
+        <div class="stat-label">追踪设备</div>
+        <div class="stat-value" id="statDevices">{{ device_locations|length }}</div>
+    </div>
+    <div class="stat-card">
+        <i class="bi bi-wifi stat-icon"></i>
+        <div class="stat-label">在线设备</div>
+        <div class="stat-value" id="statOnline">{{
+            device_locations|selectattr('location')|selectattr('location.is_online')|list|length }}</div>
+    </div>
+    <div class="stat-card">
+        <i class="bi bi-geo-alt stat-icon"></i>
+        <div class="stat-label">最近定位</div>
+        <div class="stat-value" id="statLocated">{{ device_locations|selectattr('location')|list|length }}</div>
+    </div>
+</div>
+
+<!-- 地图 -->
+<div class="map-container" id="mapContainer"></div>
+
+<!-- 设备状态卡片 -->
+<div class="device-cards-header">
+    <h3><i class="bi bi-grid me-2" style="color:var(--accent-color)"></i>设备状态</h3>
+</div>
+<div class="device-cards" id="deviceCards">
+    {% if device_locations %}
+    {% for item in device_locations %}
+    <div class="device-card" data-device-id="{{ item.device.id }}"
+        data-lat="{{ item.location.latitude if item.location else '' }}"
+        data-lng="{{ item.location.longitude if item.location else '' }}" onclick="focusDevice(this)">
+        <div class="device-avatar">
+            {% if item.device.image_url %}
+            <img src="{{ item.device.image_url }}" alt="{{ item.device.model_name }}">
+            {% else %}
+            <i class="bi bi-phone" style="font-size:28px;color:var(--accent-color)"></i>
+            {% endif %}
+        </div>
+        <div class="device-info">
+            <div class="name">
+                <span
+                    class="status-dot {{ 'online' if item.location and item.location.is_online else 'offline' }}"></span>
+                {{ item.device.model_name or '未知设备' }}
+                {% if item.device.device_name %}<small style="color:var(--text-muted)">({{ item.device.device_name
+                    }})</small>{% endif %}
+            </div>
+            <div class="address">
+                <i class="bi bi-geo-alt me-1"></i>{{ item.location.address if item.location and item.location.address
+                else '暂无定位' }}
+            </div>
+            <div class="meta">
+                {% if item.location and item.location.battery_level is not none %}
+                <span class="battery-icon">
+                    <i class="bi bi-{{ 'lightning-charge-fill' if item.location.is_charging else 'battery-half' }}"></i>
+                    {{ item.location.battery_level }}%
+                </span>
+                {% endif %}
+                {% if item.location and item.location.client_update_time %}
+                <span><i class="bi bi-clock me-1"></i>{{ item.location.client_update_time.strftime('%m-%d %H:%M')
+                    }}</span>
+                {% endif %}
+                {% if item.account_nickname %}
+                <span><i class="bi bi-person me-1"></i>{{ item.account_nickname }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="empty-state" style="grid-column: 1 / -1;">
+        <i class="bi bi-geo-alt d-block"></i>
+        <h5>暂无追踪设备</h5>
+        <p>请先在「账号管理」中添加小米账号，然后在「设备管理」中启用设备追踪</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if amap_js_key %}
+<script>
+    window._AMapSecurityConfig = { securityJsCode: '{{ amap_js_secret }}' };
+</script>
+<script src="https://webapi.amap.com/maps?v=2.0&key={{ amap_js_key }}"></script>
+<script>
+    (function () {
+        const mapContainer = document.getElementById('mapContainer');
+        const map = new AMap.Map(mapContainer, {
+            zoom: 12,
+            viewMode: '2D',
+            mapStyle: 'amap://styles/dark',
+        });
+
+        // 存储所有 marker 和 infoWindow，方便按 device_id 查找
+        const deviceMarkers = {};
+        const deviceInfoWindows = {};
+
+        function buildInfoContent(d) {
+            const battery = d.battery_level !== null
+                ? `<div class="info-row"><i class="bi bi-battery-half"></i>${d.battery_level}%${d.is_charging ? ' ⚡充电中' : ''}</div>`
+                : '';
+            const time = d.update_time
+                ? `<div class="info-row"><i class="bi bi-clock"></i>${d.update_time}</div>`
+                : '';
+            const online = d.is_online
+                ? '<span style="color:#10b981;font-size:12px">● 在线</span>'
+                : '<span style="color:#6b7280;font-size:12px">● 离线</span>';
+
+            return `<div class="info-card">
+            <div class="info-title">${d.device_name || d.model_name} ${online}</div>
+            <div class="info-row"><i class="bi bi-geo-alt-fill" style="color:#3b82f6"></i>${d.address || '未知位置'}</div>
+            ${battery}${time}
+            ${d.account_nickname ? `<div class="info-row"><i class="bi bi-person"></i>${d.account_nickname}</div>` : ''}
+        </div>`;
+        }
+
+        function loadMarkers() {
+            fetch('/api/device-locations')
+                .then(r => r.json())
+                .then(res => {
+                    if (res.code !== 0) return;
+
+                    // 清除旧 marker
+                    Object.values(deviceMarkers).forEach(m => map.remove(m));
+
+                    const bounds = [];
+
+                    res.data.forEach(d => {
+                        if (!d.latitude || !d.longitude) return;
+
+                        const position = new AMap.LngLat(d.longitude, d.latitude);
+                        bounds.push(position);
+
+                        const color = d.is_online ? '#10b981' : '#6b7280';
+                        const marker = new AMap.Marker({
+                            position: position,
+                            content: `<div style="
+                            background:${color};width:16px;height:16px;border-radius:50%;
+                            border:3px solid rgba(255,255,255,0.9);
+                            box-shadow:0 2px 8px rgba(0,0,0,0.3);
+                        "></div>`,
+                            offset: new AMap.Pixel(-8, -8),
+                        });
+
+                        const info = new AMap.InfoWindow({
+                            content: buildInfoContent(d),
+                            offset: new AMap.Pixel(0, -12),
+                        });
+
+                        marker.on('click', () => {
+                            // 关闭其他 infoWindow
+                            Object.values(deviceInfoWindows).forEach(w => w.close());
+                            info.open(map, marker.getPosition());
+                        });
+
+                        map.add(marker);
+                        deviceMarkers[d.device_id] = marker;
+                        deviceInfoWindows[d.device_id] = info;
+                    });
+
+                    // 更新统计
+                    document.getElementById('statOnline').textContent = res.data.filter(d => d.is_online).length;
+                    document.getElementById('statLocated').textContent = res.data.filter(d => d.latitude).length;
+
+                    // 自适应缩放
+                    if (bounds.length === 1) {
+                        map.setCenter(bounds[0]);
+                        map.setZoom(14);
+                    } else if (bounds.length > 1) {
+                        map.setFitView(Object.values(deviceMarkers), false, [60, 60, 60, 60]);
+                    }
+                });
+        }
+
+        loadMarkers();
+
+        // 暴露给全局使用
+        window._dashboardMap = map;
+        window._deviceMarkers = deviceMarkers;
+        window._deviceInfoWindows = deviceInfoWindows;
+        window._reloadMarkers = loadMarkers;
+
+        // 每 60 秒自动刷新
+        setInterval(loadMarkers, 60000);
+    })();
+
+    // 点击设备卡片 → 地图跳转并展开详情
+    function focusDevice(card) {
+        const id = parseInt(card.dataset.deviceId);
+        const lat = parseFloat(card.dataset.lat);
+        const lng = parseFloat(card.dataset.lng);
+
+        if (!lat || !lng) { showToast('该设备暂无定位数据', 'warning'); return; }
+
+        // 高亮当前卡片
+        document.querySelectorAll('.device-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+
+        // 地图跳转
+        const map = window._dashboardMap;
+        if (map) {
+            map.setCenter(new AMap.LngLat(lng, lat));
+            map.setZoom(16);
+
+            // 打开 InfoWindow
+            setTimeout(() => {
+                Object.values(window._deviceInfoWindows).forEach(w => w.close());
+                const info = window._deviceInfoWindows[id];
+                const marker = window._deviceMarkers[id];
+                if (info && marker) {
+                    info.open(map, marker.getPosition());
+                }
+            }, 300);
+        }
+
+        // 滚动到地图
+        document.getElementById('mapContainer').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    // 刷新定位
+    function refreshLocations(btn) {
+        const icon = btn.querySelector('i');
+        icon.classList.add('refreshing');
+        btn.disabled = true;
+
+        fetch('/api/refresh-locations', { method: 'POST' })
+            .then(r => r.json())
+            .then(res => {
+                if (res.code === 0) {
+                    showToast('定位刷新成功', 'success');
+                    // 重新加载 marker
+                    if (window._reloadMarkers) window._reloadMarkers();
+                    // 2 秒后刷新页面以更新卡片数据
+                    setTimeout(() => location.reload(), 2000);
+                } else {
+                    showToast(res.message, 'error');
+                }
+            })
+            .catch(err => showToast('刷新失败: ' + err.message, 'error'))
+            .finally(() => {
+                icon.classList.remove('refreshing');
+                btn.disabled = false;
+            });
+    }
+</script>
+{% else %}
+<script>
+    document.getElementById('mapContainer').innerHTML = '<div class="empty-state"><i class="bi bi-map d-block"></i><h5>未配置高德地图 Key</h5><p>请在「系统设置」或 .env 文件中配置 AMAP_JS_KEY</p></div>';
+</script>
+{% endif %}
+{% endblock %}
